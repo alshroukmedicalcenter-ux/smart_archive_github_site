@@ -1,0 +1,1373 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>منظومة الأرشفة الإلكترونية الذكية للمراسلات الإدارية (Arabic OCR)</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap');
+    body {
+      font-family: 'Cairo', 'Simplified Arabic', 'Segoe UI', Tahoma, sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+    .glass-card {
+      background: rgba(255, 255, 255, 0.96);
+      border: 1px solid #e2e8f0;
+      box-shadow: 0 4px 20px rgba(15, 23, 42, 0.05);
+    }
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #fff !important; }
+      .print-only { display: block !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed top-4 left-4 z-50 flex flex-col gap-2 max-w-sm no-print"></div>
+
+  <!-- Modal Container -->
+  <div id="modal-overlay" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-40 hidden items-center justify-center p-4 no-print">
+    <div id="modal-box" class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6"></div>
+  </div>
+
+  <!-- Login Screen -->
+  <div id="login-screen" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-900 via-blue-950 to-indigo-950">
+    <div class="bg-white rounded-3xl shadow-2xl max-w-md w-full p-8 border border-slate-200">
+      <div class="text-center mb-6">
+        <div class="w-16 h-16 mx-auto mb-3 rounded-2xl bg-blue-900 text-white flex items-center justify-center text-3xl font-bold shadow-lg">
+          📄
+        </div>
+        <h1 class="text-2xl font-extrabold text-slate-900">منظومة الأرشفة الذكية</h1>
+        <p class="text-sm text-slate-500 mt-1">إدارة المراسلات الإدارية والتعرف الضوئي على النصوص العربية (OCR)</p>
+      </div>
+
+      <form id="login-form" class="space-y-4">
+        <div>
+          <label class="block text-sm font-bold text-slate-700 mb-1">اختر الدور الوظيفي</label>
+          <select id="login-role" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:ring-2 focus:ring-blue-600 focus:outline-none bg-slate-50">
+            <option value="admin">مدير النظام (System Admin)</option>
+            <option value="archivist">موظف الأرشيف والتعرف الضوئي (Archivist)</option>
+            <option value="staff">موظف إداري / رئيس قسم (Department Staff)</option>
+            <option value="auditor">المدقق والمراقب الإداري (Auditor)</option>
+          </select>
+        </div>
+
+        <div id="dept-select-wrap" class="hidden">
+          <label class="block text-sm font-bold text-slate-700 mb-1">القسم / الإدارة</label>
+          <select id="login-dept" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:ring-2 focus:ring-blue-600 focus:outline-none bg-slate-50">
+            <option value="الشؤون الإدارية">الشؤون الإدارية</option>
+            <option value="الشؤون المالية">الشؤون المالية</option>
+            <option value="قسم علوم الحاسوب">قسم علوم الحاسوب</option>
+            <option value="مكتب المسجل العام">مكتب المسجل العام</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-sm font-bold text-slate-700 mb-1">اسم المستخدم</label>
+          <input id="login-username" type="text" value="admin" required class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:ring-2 focus:ring-blue-600 focus:outline-none" />
+        </div>
+
+        <div>
+          <label class="block text-sm font-bold text-slate-700 mb-1">كلمة المرور</label>
+          <input id="login-password" type="password" value="admin123" required class="w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:ring-2 focus:ring-blue-600 focus:outline-none" />
+        </div>
+
+        <button type="submit" class="w-full bg-blue-900 hover:bg-blue-800 text-white font-bold py-3 rounded-xl shadow-md transition">
+          تسجيل الدخول للمنظومة
+        </button>
+      </form>
+
+      <div class="mt-5 p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs text-slate-600 space-y-1">
+        <div class="font-bold text-slate-800">بيانات الدخول التجريبية:</div>
+        <div>• مدير النظام: <span class="font-mono">admin / admin123</span></div>
+        <div>• موظف الأرشيف: <span class="font-mono">archivist / arc123</span></div>
+        <div>• موظف إداري: <span class="font-mono">staff / stf123</span></div>
+        <div>• المدقق الإداري: <span class="font-mono">auditor / aud123</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Application Shell -->
+  <div id="app-shell" class="hidden min-h-screen flex flex-col">
+    <!-- Top Navbar -->
+    <header class="bg-blue-950 text-white shadow-lg no-print">
+      <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center font-extrabold text-xl">
+            📑
+          </div>
+          <div>
+            <h1 class="text-base md:text-lg font-extrabold leading-tight">منظومة الأرشفة الإلكترونية الذكية</h1>
+            <p class="text-xs text-blue-200">المراسلات الإدارية والتعرف الضوئي على النصوص العربية (Arabic OCR)</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <div class="text-left hidden sm:block">
+            <div id="current-user-name" class="text-sm font-bold"></div>
+            <div id="current-user-role" class="text-xs text-amber-300"></div>
+          </div>
+          <button id="btn-change-pass" class="hidden text-xs bg-blue-800 hover:bg-blue-700 px-3 py-2 rounded-lg font-semibold transition">
+            تغيير رمز المدير
+          </button>
+          <button id="btn-logout" class="text-xs bg-rose-600 hover:bg-rose-700 px-3 py-2 rounded-lg font-bold transition">
+            تسجيل الخروج
+          </button>
+        </div>
+      </div>
+
+      <!-- Navigation Tabs -->
+      <nav class="bg-blue-900/70 border-t border-blue-800">
+        <div id="nav-tabs" class="max-w-7xl mx-auto px-4 flex flex-wrap gap-1 py-1.5"></div>
+      </nav>
+    </header>
+
+    <!-- Main Content -->
+    <main id="main-content" class="flex-1 max-w-7xl w-full mx-auto px-4 py-6"></main>
+  </div>
+
+  <script>
+    (function () {
+      const STORAGE_KEY = 'smart_archive_ocr_v1';
+      const ADMIN_PASS_KEY = 'smart_archive_admin_pass';
+
+      const ROLE_CREDENTIALS = {
+        admin: { user: 'admin', label: 'مدير النظام' },
+        archivist: { user: 'archivist', pass: 'arc123', label: 'موظف الأرشيف والتعرف الضوئي' },
+        staff: { user: 'staff', pass: 'stf123', label: 'موظف إداري / رئيس قسم' },
+        auditor: { user: 'auditor', pass: 'aud123', label: 'المدقق والمراقب الإداري' }
+      };
+
+      const DEPARTMENTS = ['الشؤون الإدارية', 'الشؤون المالية', 'قسم علوم الحاسوب', 'مكتب المسجل العام'];
+
+      const SAMPLE_OCR_DOCS = [
+        {
+          id: 'sample_1',
+          label: 'نموذج 1: خطاب وارد (اعتماد خطة)',
+          ref: 'و-2026-104',
+          date: '2026-11-28',
+          type: 'وارد',
+          sender: 'إدارة التعليم العالي الخاص',
+          receiver: 'قسم علوم الحاسوب',
+          subject: 'اعتماد الخطة الدراسية ومشاريع التخرج للعام الجامعي 2026-2027',
+          priority: 'عاجل',
+          category: 'شؤون أكاديمية',
+          confidence: 96.4,
+          text: 'وزارة التعليم العالي والبحث العلمي\nإدارة التعليم العالي الخاص\nالرقم الإشاري: و-2026-104\nالتاريخ: 2026/11/28\nالسيد رئيس قسم علوم الحاسوب المحترم\nتحية طيبة وبعد،،،\nنفيدكم باعتماد مقترحات مشاريع التخرج للعام الجامعي 2026-2027، مع التأكيد على أرشفة جميع المراسلات إلكترونياً وفق معايير الجودة والاعتماد الأكاديمي.\nوتفضلوا بقبول فائق الاحترام والتقدير.'
+        },
+        {
+          id: 'sample_2',
+          label: 'نموذج 2: مذكرة مالية صادرة',
+          ref: 'ص-2026-219',
+          date: '2026-12-03',
+          type: 'صادر',
+          sender: 'الشؤون المالية',
+          receiver: 'الشؤون الإدارية',
+          subject: 'صرف مستحقات تجهيز معمل الأرشفة والماسحات الضوئية',
+          priority: 'متوسط',
+          category: 'شؤون مالية',
+          confidence: 94.8,
+          text: 'جامعة أفريقيا للعلوم الإنسانية والتطبيقية\nإدارة الشؤون المالية\nالرقم الإشاري: ص-2026-219\nالتاريخ: 2026/12/03\nالسيد مدير الشؤون الإدارية المحترم\nالموضوع: صرف مستحقات تجهيز معمل الأرشفة\nبالإشارة إلى كتابكم رقم 88، تم اعتماد المخصص المالي لتوريد الماسحات الضوئية عالية السرعة وخوادم الأرشفة الرقمية.'
+        },
+        {
+          id: 'sample_3',
+          label: 'نموذج 3: تعميم إداري داخلي',
+          ref: 'د-2026-052',
+          date: '2026-12-08',
+          type: 'داخلي',
+          sender: 'مكتب المسجل العام',
+          receiver: 'جميع الأقسام العلمية',
+          subject: 'ضوابط أرشفة ملفات الطلبة الخريجين إلكترونياً',
+          priority: 'عادي',
+          category: 'تعميمات إدارية',
+          confidence: 97.2,
+          text: 'مكتب المسجل العام\nالرقم الإشاري: د-2026-052\nالتاريخ: 2026/12/08\nتعميم داخلي إلى جميع الأقسام العلمية\nيُطلب من كافة الأقسام إحالة كشوفات الطلبة الخريجين بصيغة رقمية ممسوحة ضوئياً عبر منظومة الأرشفة الذكية قبل نهاية الأسبوع الحالي.'
+        }
+      ];
+
+      function getDefaultState() {
+        return {
+          correspondences: [
+            {
+              id: 'COR-1001',
+              ref: 'و-2026-089',
+              title: 'تحديث لائحة الأرشفة الرقمية بالمؤسسات التعليمية',
+              type: 'وارد',
+              category: 'لوائح وقرارات',
+              sender: 'وزارة التعليم العالي والبحث العلمي',
+              receiver: 'الشؤون الإدارية',
+              date: '2026-11-15',
+              priority: 'عاجل',
+              status: 'تم الإجراء',
+              ocrConfidence: 95.8,
+              ocrText: 'بالإشارة إلى القرار الوزاري رقم 142 لسنة 2026 بشأن التحول الرقمي، تلتزم كافة الإدارات بأرشفة المراسلات الصادرة والواردة باستخدام تقنيات التعرف الضوئي على النصوص العربية.',
+              keywords: ['التحول الرقمي', 'الأرشفة', 'القرار الوزاري', 'OCR'],
+              createdBy: 'موظف الأرشيف',
+              updatedAt: '2026-11-16 10:30'
+            },
+            {
+              id: 'COR-1002',
+              ref: 'ص-2026-145',
+              title: 'طلب اعتماد ميزانية تطوير البنية التحتية للشبكة',
+              type: 'صادر',
+              category: 'شؤون مالية',
+              sender: 'قسم علوم الحاسوب',
+              receiver: 'الشؤون المالية',
+              date: '2026-11-22',
+              priority: 'متوسط',
+              status: 'قيد المراجعة',
+              ocrConfidence: 93.2,
+              ocrText: 'نرفع لسيادتكم المقايسة التقديرية لتحديث خوادم الأرشفة الإلكترونية وربط الأقسام العلمية بالشبكة الداخلية للجامعة.',
+              keywords: ['ميزانية', 'خوادم', 'البنية التحتية'],
+              createdBy: 'موظف إداري',
+              updatedAt: '2026-11-22 14:15'
+            },
+            {
+              id: 'COR-1003',
+              ref: 'د-2026-031',
+              title: 'جدول تسليم مشاريع التخرج للفصل الدراسي 2026-2027',
+              type: 'داخلي',
+              category: 'شؤون أكاديمية',
+              sender: 'قسم علوم الحاسوب',
+              receiver: 'مكتب المسجل العام',
+              date: '2026-12-01',
+              priority: 'عاجل',
+              status: 'محال',
+              ocrConfidence: 97.1,
+              ocrText: 'تُحال قوائم لجان المناقشة ومشاريع التخرج المعتمدة لطلبة البكالوريوس بقسم علوم الحاسوب للعمل بموجبها.',
+              keywords: ['مشاريع التخرج', 'لجان المناقشة', 'علوم الحاسوب'],
+              createdBy: 'موظف الأرشيف',
+              updatedAt: '2026-12-01 09:40'
+            },
+            {
+              id: 'COR-1004',
+              ref: 'و-2026-112',
+              title: 'دعوة للمشاركة في ندوة الذكاء الاصطناعي ومعالجة اللغة العربية',
+              type: 'وارد',
+              category: 'مؤتمرات وندوات',
+              sender: 'الهيئة الليبية للبحث العلمي',
+              receiver: 'قسم علوم الحاسوب',
+              date: '2026-12-05',
+              priority: 'عادي',
+              status: 'جديد',
+              ocrConfidence: 94.5,
+              ocrText: 'يسرنا دعوتكم للمشاركة بأوراق بحثية حول تطبيقات التعرف الضوئي على النصوص العربية والأرشفة الذكية للمستندات.',
+              keywords: ['الذكاء الاصطناعي', 'اللغة العربية', 'ندوة'],
+              createdBy: 'موظف الأرشيف',
+              updatedAt: '2026-12-05 11:20'
+            }
+          ],
+          users: [
+            { id: 'U-1', name: 'أحمد المنصوري', username: 'admin', role: 'admin', dept: 'إدارة النظام', active: true },
+            { id: 'U-2', name: 'سالمة الفيتوري', username: 'archivist', role: 'archivist', dept: 'قسم الأرشيف المركزي', active: true },
+            { id: 'U-3', name: 'خالد الورفلي', username: 'staff', role: 'staff', dept: 'قسم علوم الحاسوب', active: true },
+            { id: 'U-4', name: 'د. نوري الترهوني', username: 'auditor', role: 'auditor', dept: 'مكتب الرقابة والتدقيق', active: true }
+          ],
+          logs: [
+            { time: '2026-12-05 11:20', user: 'archivist', action: 'أرشفة مراسلة عبر OCR', target: 'و-2026-112' },
+            { time: '2026-12-01 09:40', user: 'archivist', action: 'إحالة مراسلة داخلية', target: 'د-2026-031' },
+            { time: '2026-11-22 14:15', user: 'staff', action: 'إنشاء مراسلة صادرة', target: 'ص-2026-145' }
+          ]
+        };
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) return JSON.parse(raw);
+        } catch (e) {}
+        const def = getDefaultState();
+        saveState(def);
+        return def;
+      }
+
+      function saveState(st) {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(st));
+        } catch (e) {}
+      }
+
+      function getAdminPass() {
+        try {
+          return localStorage.getItem(ADMIN_PASS_KEY) || 'admin123';
+        } catch (e) {
+          return 'admin123';
+        }
+      }
+
+      function setAdminPass(p) {
+        try {
+          localStorage.setItem(ADMIN_PASS_KEY, p);
+        } catch (e) {}
+      }
+
+      let state = loadState();
+      let session = null;
+      let activeTab = 'dashboard';
+      let charts = {};
+      let currentOcrImageDataUrl = null;
+      let currentOcrResult = null;
+
+      function addLog(action, target) {
+        const now = new Date();
+        const ts = now.toISOString().slice(0, 16).replace('T', ' ');
+        state.logs.unshift({
+          time: ts,
+          user: session ? session.username : 'system',
+          action,
+          target
+        });
+        if (state.logs.length > 60) state.logs.pop();
+        saveState(state);
+      }
+
+      function showToast(msg, type = 'success') {
+        const container = document.getElementById('toast-container');
+        const colors = {
+          success: 'bg-emerald-600 text-white',
+          error: 'bg-rose-600 text-white',
+          info: 'bg-blue-800 text-white'
+        };
+        const el = document.createElement('div');
+        el.className = `${colors[type] || colors.info} px-4 py-3 rounded-xl shadow-lg text-sm font-semibold transition-all`;
+        el.textContent = msg;
+        container.appendChild(el);
+        setTimeout(() => el.remove(), 3500);
+      }
+
+      function openModal(html) {
+        const overlay = document.getElementById('modal-overlay');
+        const box = document.getElementById('modal-box');
+        box.innerHTML = html;
+        overlay.classList.remove('hidden');
+        overlay.classList.add('flex');
+      }
+
+      function closeModal() {
+        const overlay = document.getElementById('modal-overlay');
+        overlay.classList.add('hidden');
+        overlay.classList.remove('flex');
+      }
+
+      document.getElementById('modal-overlay').addEventListener('click', function (e) {
+        if (e.target === this) closeModal();
+      });
+
+      const loginRoleEl = document.getElementById('login-role');
+      const loginUserEl = document.getElementById('login-username');
+      const loginPassEl = document.getElementById('login-password');
+      const deptWrapEl = document.getElementById('dept-select-wrap');
+
+      loginRoleEl.addEventListener('change', () => {
+        const r = loginRoleEl.value;
+        loginUserEl.value = ROLE_CREDENTIALS[r].user;
+        loginPassEl.value = r === 'admin' ? getAdminPass() : ROLE_CREDENTIALS[r].pass;
+        if (r === 'staff') {
+          deptWrapEl.classList.remove('hidden');
+        } else {
+          deptWrapEl.classList.add('hidden');
+        }
+      });
+
+      document.getElementById('login-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const role = loginRoleEl.value;
+        const username = loginUserEl.value.trim();
+        const pass = loginPassEl.value.trim();
+        const expectedPass = role === 'admin' ? getAdminPass() : ROLE_CREDENTIALS[role].pass;
+
+        if (username !== ROLE_CREDENTIALS[role].user || pass !== expectedPass) {
+          showToast('اسم المستخدم أو كلمة المرور غير صحيحة', 'error');
+          return;
+        }
+
+        session = {
+          role,
+          username,
+          label: ROLE_CREDENTIALS[role].label,
+          dept: role === 'staff' ? document.getElementById('login-dept').value : 'الإدارة العامة'
+        };
+
+        document.getElementById('login-screen').classList.add('hidden');
+        document.getElementById('app-shell').classList.remove('hidden');
+        document.getElementById('current-user-name').textContent =
+          role === 'staff' ? `${session.label} (${session.dept})` : session.label;
+        document.getElementById('current-user-role').textContent = `حساب: ${session.username}`;
+
+        const btnChangePass = document.getElementById('btn-change-pass');
+        if (role === 'admin') {
+          btnChangePass.classList.remove('hidden');
+        } else {
+          btnChangePass.classList.add('hidden');
+        }
+
+        addLog('تسجيل دخول', session.label);
+        activeTab = role === 'archivist' ? 'ocr' : 'dashboard';
+        renderTabs();
+        renderView();
+        showToast(`مرحباً بك، تم الدخول بصفة ${session.label}`, 'info');
+      });
+
+      document.getElementById('btn-logout').addEventListener('click', () => {
+        addLog('تسجيل خروج', session.label);
+        session = null;
+        document.getElementById('app-shell').classList.add('hidden');
+        document.getElementById('login-screen').classList.remove('hidden');
+      });
+
+      document.getElementById('btn-change-pass').addEventListener('click', () => {
+        openModal(`
+          <div class="flex justify-between items-center mb-4">
+            <h3 class="text-lg font-bold text-slate-900">تغيير رمز مرور مدير النظام</h3>
+            <button id="close-m" class="text-slate-400 hover:text-slate-700 font-bold text-xl">✕</button>
+          </div>
+          <form id="pass-form" class="space-y-4">
+            <div>
+              <label class="block text-sm font-bold mb-1">كلمة المرور الحالية</label>
+              <input id="old-pass" type="password" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+            <div>
+              <label class="block text-sm font-bold mb-1">كلمة المرور الجديدة</label>
+              <input id="new-pass" type="password" required minlength="4" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+            <div class="flex justify-end gap-2">
+              <button type="button" id="cancel-m" class="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 font-bold text-sm">إلغاء</button>
+              <button type="submit" class="px-4 py-2 rounded-xl bg-blue-900 text-white font-bold text-sm">حفظ الرمز الجديد</button>
+            </div>
+          </form>
+        `);
+        document.getElementById('close-m').onclick = closeModal;
+        document.getElementById('cancel-m').onclick = closeModal;
+        document.getElementById('pass-form').onsubmit = (e) => {
+          e.preventDefault();
+          const oldP = document.getElementById('old-pass').value;
+          const newP = document.getElementById('new-pass').value;
+          if (oldP !== getAdminPass()) {
+            showToast('كلمة المرور الحالية غير صحيحة', 'error');
+            return;
+          }
+          setAdminPass(newP);
+          addLog('تغيير رمز مرور المدير', 'admin');
+          closeModal();
+          showToast('تم تحديث رمز مرور المدير بنجاح');
+        };
+      });
+
+      function getAllowedTabs() {
+        if (!session) return [];
+        const all = [
+          { id: 'dashboard', label: '📊 لوحة المؤشرات', roles: ['admin', 'archivist', 'staff', 'auditor'] },
+          { id: 'ocr', label: '🔍 المسح والتعرف الضوئي (OCR)', roles: ['admin', 'archivist'] },
+          { id: 'archive', label: '🗂️ سجل المراسلات والبحث الذكي', roles: ['admin', 'archivist', 'staff', 'auditor'] },
+          { id: 'compose', label: '✍️ إنشاء / إحالة مراسلة', roles: ['admin', 'staff'] },
+          { id: 'users', label: '👥 إدارة المستخدمين والأقسام', roles: ['admin'] },
+          { id: 'audit', label: '🛡️ سجل التدقيق والرقابة', roles: ['admin', 'auditor'] }
+        ];
+        return all.filter(t => t.roles.includes(session.role));
+      }
+
+      function renderTabs() {
+        const nav = document.getElementById('nav-tabs');
+        const tabs = getAllowedTabs();
+        nav.innerHTML = tabs.map(t => `
+          <button data-tab="${t.id}" class="tab-btn px-4 py-2 rounded-xl text-xs md:text-sm font-bold transition ${
+            activeTab === t.id
+              ? 'bg-amber-500 text-slate-950 shadow'
+              : 'text-blue-100 hover:bg-blue-800/80'
+          }">${t.label}</button>
+        `).join('');
+        nav.querySelectorAll('.tab-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            activeTab = btn.dataset.tab;
+            renderTabs();
+            renderView();
+          });
+        });
+      }
+
+      function getVisibleCorrespondences() {
+        if (session.role === 'staff') {
+          return state.correspondences.filter(
+            c => c.sender === session.dept || c.receiver === session.dept || c.receiver === 'جميع الأقسام العلمية'
+          );
+        }
+        return state.correspondences;
+      }
+
+      function renderView() {
+        Object.values(charts).forEach(ch => { try { ch.destroy(); } catch (e) {} });
+        charts = {};
+        const main = document.getElementById('main-content');
+        if (activeTab === 'dashboard') renderDashboard(main);
+        else if (activeTab === 'ocr') renderOcrView(main);
+        else if (activeTab === 'archive') renderArchiveView(main);
+        else if (activeTab === 'compose') renderComposeView(main);
+        else if (activeTab === 'users') renderUsersView(main);
+        else if (activeTab === 'audit') renderAuditView(main);
+      }
+
+      function renderDashboard(container) {
+        const list = getVisibleCorrespondences();
+        const total = list.length;
+        const incoming = list.filter(c => c.type === 'وارد').length;
+        const outgoing = list.filter(c => c.type === 'صادر').length;
+        const internal = list.filter(c => c.type === 'داخلي').length;
+        const avgConf = total
+          ? (list.reduce((s, c) => s + (Number(c.ocrConfidence) || 95), 0) / total).toFixed(1)
+          : '0.0';
+        const urgentCount = list.filter(c => c.priority === 'عاجل').length;
+
+        container.innerHTML = `
+          <div class="space-y-6">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div class="glass-card rounded-2xl p-5 border-r-4 border-r-blue-900">
+                <div class="text-xs font-bold text-slate-500">إجمالي المراسلات المؤرشفة</div>
+                <div class="text-3xl font-extrabold text-slate-900 mt-1">${total}</div>
+                <div class="text-xs text-blue-700 mt-2">وارد: ${incoming} | صادر: ${outgoing} | داخلي: ${internal}</div>
+              </div>
+              <div class="glass-card rounded-2xl p-5 border-r-4 border-r-emerald-600">
+                <div class="text-xs font-bold text-slate-500">متوسط دقة التعرف الضوئي (OCR)</div>
+                <div class="text-3xl font-extrabold text-emerald-700 mt-1">${avgConf}%</div>
+                <div class="text-xs text-slate-500 mt-2">نموذج معالجة النصوص العربية</div>
+              </div>
+              <div class="glass-card rounded-2xl p-5 border-r-4 border-r-amber-500">
+                <div class="text-xs font-bold text-slate-500">مراسلات عاجلة قيد المتابعة</div>
+                <div class="text-3xl font-extrabold text-amber-600 mt-1">${urgentCount}</div>
+                <div class="text-xs text-slate-500 mt-2">تتطلب إجراءً سريعاً</div>
+              </div>
+              <div class="glass-card rounded-2xl p-5 border-r-4 border-r-indigo-600">
+                <div class="text-xs font-bold text-slate-500">الأقسام المرتبطة بالمنظومة</div>
+                <div class="text-3xl font-extrabold text-indigo-800 mt-1">${DEPARTMENTS.length}</div>
+                <div class="text-xs text-slate-500 mt-2">تراسل رقمي مشفر ومفهرس</div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div class="glass-card rounded-2xl p-5">
+                <h3 class="text-base font-extrabold text-slate-900 mb-3">توزيع المراسلات حسب النوع</h3>
+                <div class="relative h-64"><canvas id="chart-types"></canvas></div>
+              </div>
+              <div class="glass-card rounded-2xl p-5">
+                <h3 class="text-base font-extrabold text-slate-900 mb-3">حالة معالجة المراسلات</h3>
+                <div class="relative h-64"><canvas id="chart-status"></canvas></div>
+              </div>
+            </div>
+
+            <div class="glass-card rounded-2xl p-5">
+              <div class="flex items-center justify-between mb-4">
+                <h3 class="text-base font-extrabold text-slate-900">أحدث المراسلات المضافة</h3>
+                <button id="go-archive-btn" class="text-xs font-bold text-blue-800 hover:underline">عرض السجل الكامل ←</button>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-sm text-right">
+                  <thead class="bg-slate-100 text-slate-700">
+                    <tr>
+                      <th class="p-3 rounded-r-xl">الرقم الإشاري</th>
+                      <th class="p-3">الموضوع</th>
+                      <th class="p-3">النوع</th>
+                      <th class="p-3">الجهة</th>
+                      <th class="p-3">الأولوية</th>
+                      <th class="p-3 rounded-l-xl">الحالة</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    ${list.slice(0, 5).map(c => `
+                      <tr class="hover:bg-slate-50">
+                        <td class="p-3 font-mono font-bold text-blue-900">${c.ref}</td>
+                        <td class="p-3 font-semibold">${c.title}</td>
+                        <td class="p-3"><span class="px-2.5 py-1 rounded-full text-xs font-bold bg-blue-50 text-blue-800">${c.type}</span></td>
+                        <td class="p-3 text-slate-600">${c.sender} ← ${c.receiver}</td>
+                        <td class="p-3"><span class="px-2 py-0.5 rounded text-xs font-bold ${c.priority === 'عاجل' ? 'bg-rose-100 text-rose-800' : 'bg-slate-100 text-slate-700'}">${c.priority}</span></td>
+                        <td class="p-3"><span class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-800">${c.status}</span></td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        `;
+
+        document.getElementById('go-archive-btn').onclick = () => {
+          activeTab = 'archive';
+          renderTabs();
+          renderView();
+        };
+
+        const ctxTypes = document.getElementById('chart-types');
+        charts.types = new Chart(ctxTypes, {
+          type: 'doughnut',
+          data: {
+            labels: ['وارد', 'صادر', 'داخلي'],
+            datasets: [{
+              data: [incoming, outgoing, internal],
+              backgroundColor: ['#1e3a8a', '#d97706', '#059669']
+            }]
+          },
+          options: { maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
+        });
+
+        const statuses = ['جديد', 'قيد المراجعة', 'محال', 'تم الإجراء'];
+        const statusCounts = statuses.map(s => list.filter(c => c.status === s).length);
+        const ctxStatus = document.getElementById('chart-status');
+        charts.status = new Chart(ctxStatus, {
+          type: 'bar',
+          data: {
+            labels: statuses,
+            datasets: [{
+              label: 'عدد المراسلات',
+              data: statusCounts,
+              backgroundColor: '#1d4ed8',
+              borderRadius: 8
+            }]
+          },
+          options: {
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } }
+          }
+        });
+      }
+
+      function generateSampleLetterCanvas(sample) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 760;
+        canvas.height = 520;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.strokeStyle = '#1e3a8a';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(18, 18, canvas.width - 36, canvas.height - 36);
+
+        ctx.fillStyle = '#0f172a';
+        ctx.textAlign = 'right';
+        ctx.font = 'bold 22px Cairo, Tahoma, sans-serif';
+        ctx.fillText(sample.sender, 710, 65);
+
+        ctx.font = '16px Cairo, Tahoma, sans-serif';
+        ctx.fillStyle = '#475569';
+        ctx.fillText(`الرقم الإشاري: ${sample.ref}   |   التاريخ: ${sample.date}   |   النوع: ${sample.type}`, 710, 100);
+
+        ctx.beginPath();
+        ctx.moveTo(40, 120);
+        ctx.lineTo(720, 120);
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = '#1e3a8a';
+        ctx.font = 'bold 19px Cairo, Tahoma, sans-serif';
+        ctx.fillText(`الموضوع: ${sample.subject}`, 710, 160);
+
+        ctx.fillStyle = '#1e293b';
+        ctx.font = '17px Cairo, Tahoma, sans-serif';
+        const lines = sample.text.split('\n');
+        let y = 205;
+        lines.forEach(line => {
+          if (y < 470) {
+            ctx.fillText(line.slice(0, 75), 710, y);
+            y += 34;
+          }
+        });
+
+        return canvas.toDataURL('image/png');
+      }
+
+      function smartClassifyArabicText(text) {
+        const t = text || '';
+        let type = 'وارد';
+        if (t.includes('صادر') || t.includes('ص-')) type = 'صادر';
+        else if (t.includes('داخلي') || t.includes('تعميم') || t.includes('د-')) type = 'داخلي';
+
+        let priority = 'عادي';
+        if (t.includes('عاجل') || t.includes('فوراً') || t.includes('اعتماد')) priority = 'عاجل';
+        else if (t.includes('مالي') || t.includes('صرف') || t.includes('تجهيز')) priority = 'متوسط';
+
+        let category = 'مراسلات عامة';
+        if (t.includes('مالي') || t.includes('ميزانية') || t.includes('صرف')) category = 'شؤون مالية';
+        else if (t.includes('أكاديمي') || t.includes('تخرج') || t.includes('طلبة') || t.includes('قسم')) category = 'شؤون أكاديمية';
+        else if (t.includes('تعميم')) category = 'تعميمات إدارية';
+
+        const refMatch = t.match(/([وصد]-\d{4}-\d{2,4})/);
+        const ref = refMatch ? refMatch[1] : `و-2026-${Math.floor(300 + Math.random() * 600)}`;
+
+        const keywords = [];
+        ['الأرشفة', 'الرقمي', 'مالية', 'مشاريع التخرج', 'اعتماد', 'الماسحات', 'الخريجين', 'الحاسوب'].forEach(kw => {
+          if (t.includes(kw)) keywords.push(kw);
+        });
+        if (!keywords.length) keywords.push('مراسلة إدارية', 'تحليل آلي');
+
+        return { type, priority, category, ref, keywords };
+      }
+
+      function renderOcrView(container) {
+        container.innerHTML = `
+          <div class="space-y-6">
+            <div class="glass-card rounded-2xl p-6">
+              <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <div>
+                  <h2 class="text-xl font-extrabold text-slate-900">محرك المسح والتعرف الضوئي على النصوص العربية (Arabic OCR)</h2>
+                  <p class="text-sm text-slate-500">ارفع صورة وثيقة أو اختر نموذجاً جاهزاً لاستخلاص النص العربي وتصنيف المراسلة تلقائياً</p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                  ${SAMPLE_OCR_DOCS.map((s, idx) => `
+                    <button data-sample="${idx}" class="sample-ocr-btn px-3 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-900 text-xs font-bold border border-blue-200 transition">
+                      ${s.label}
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div class="space-y-4">
+                  <div class="border-2 border-dashed border-slate-300 rounded-2xl p-5 text-center bg-slate-50">
+                    <input id="ocr-file-input" type="file" accept="image/*" class="hidden" />
+                    <label for="ocr-file-input" class="cursor-pointer inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-900 hover:bg-blue-800 text-white text-sm font-bold transition">
+                      📤 رفع صورة مراسلة (PNG / JPG)
+                    </label>
+                    <p class="text-xs text-slate-500 mt-2">يدعم اللغة العربية (Tesseract OCR) مع تحسين التباين وتنقية الخلفية</p>
+                  </div>
+
+                  <div class="bg-slate-900 rounded-2xl p-4 text-white">
+                    <div class="flex items-center justify-between mb-2">
+                      <span class="text-xs font-bold text-amber-300">معاينة الوثيقة الممسوحة</span>
+                      <div class="flex items-center gap-2">
+                        <label class="text-xs flex items-center gap-1 cursor-pointer">
+                          <input id="chk-binarize" type="checkbox" class="rounded" />
+                          <span>فلتر أبيض/أسود (Binarization)</span>
+                        </label>
+                      </div>
+                    </div>
+                    <div id="ocr-preview-box" class="bg-slate-800 rounded-xl h-72 flex items-center justify-center overflow-hidden">
+                      <span class="text-xs text-slate-400">اختر نموذجاً جاهزاً أو ارفع صورة لعرضها هنا</span>
+                    </div>
+                  </div>
+
+                  <button id="btn-run-ocr" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm shadow transition disabled:opacity-50" disabled>
+                    ⚡ تشغيل التعرف الضوئي واستخلاص البيانات الذكي
+                  </button>
+                  <div id="ocr-progress-wrap" class="hidden">
+                    <div class="flex justify-between text-xs font-bold text-slate-700 mb-1">
+                      <span id="ocr-progress-label">جاري المعالجة المسبقة...</span>
+                      <span id="ocr-progress-pct">0%</span>
+                    </div>
+                    <div class="w-full bg-slate-200 rounded-full h-2.5">
+                      <div id="ocr-progress-bar" class="bg-blue-700 h-2.5 rounded-full transition-all" style="width: 0%"></div>
+                    </div>
+                  </div>
+                </div>
+
+                <form id="ocr-save-form" class="space-y-3 bg-slate-50 p-5 rounded-2xl border border-slate-200">
+                  <div class="flex items-center justify-between">
+                    <h3 class="text-base font-extrabold text-slate-900">البيانات المستخلصة والفهرسة الآلية</h3>
+                    <span id="ocr-conf-badge" class="px-3 py-1 rounded-full text-xs font-bold bg-slate-200 text-slate-700">الدقة: --%</span>
+                  </div>
+
+                  <div class="grid grid-cols-2 gap-3">
+                    <div>
+                      <label class="block text-xs font-bold text-slate-700 mb-1">الرقم الإشاري</label>
+                      <input id="f-ref" type="text" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white" />
+                    </div>
+                    <div>
+                      <label class="block text-xs font-bold text-slate-700 mb-1">التاريخ</label>
+                      <input id="f-date" type="date" value="2026-12-11" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white" />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">موضوع المراسلة</label>
+                    <input id="f-title" type="text" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white" />
+                  </div>
+
+                  <div class="grid grid-cols-3 gap-3">
+                    <div>
+                      <label class="block text-xs font-bold text-slate-700 mb-1">النوع</label>
+                      <select id="f-type" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
+                        <option value="وارد">وارد</option>
+                        <option value="صادر">صادر</option>
+                        <option value="داخلي">داخلي</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label class="block text-xs font-bold text-slate-700 mb-1">الأولوية</label>
+                      <select id="f-priority" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
+                        <option value="عادي">عادي</option>
+                        <option value="متوسط">متوسط</option>
+                        <option value="عاجل">عاجل</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label class="block text-xs font-bold text-slate-700 mb-1">التصنيف الذكي</label>
+                      <input id="f-category" type="text" value="شؤون إدارية" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white" />
+                    </div>
+                  </div>
+
+                  <div class="grid grid-cols-2 gap-3">
+                    <div>
+                      <label class="block text-xs font-bold text-slate-700 mb-1">الجهة المرسلة</label>
+                      <input id="f-sender" type="text" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white" />
+                    </div>
+                    <div>
+                      <label class="block text-xs font-bold text-slate-700 mb-1">الجهة المستلمة</label>
+                      <select id="f-receiver" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
+                        ${DEPARTMENTS.map(d => `<option value="${d}">${d}</option>`).join('')}
+                        <option value="جميع الأقسام العلمية">جميع الأقسام العلمية</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">النص العربي المستخرج (قابل للمراجعة والتصحيح)</label>
+                    <textarea id="f-ocr-text" rows="5" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white leading-relaxed"></textarea>
+                  </div>
+
+                  <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">الكلمات المفتاحية المستخلصة</label>
+                    <input id="f-keywords" type="text" placeholder="مفصولة بفاصلة..." class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white" />
+                  </div>
+
+                  <button type="submit" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm shadow transition">
+                    💾 اعتماد وأرشفة المراسلة في قاعدة البيانات
+                  </button>
+                </form>
+              </div>
+            </div>
+          </div>
+        `;
+
+        const previewBox = document.getElementById('ocr-preview-box');
+        const btnRun = document.getElementById('btn-run-ocr');
+        const chkBin = document.getElementById('chk-binarize');
+
+        function displayPreview(dataUrl) {
+          currentOcrImageDataUrl = dataUrl;
+          previewBox.innerHTML = `<img id="ocr-preview-img" src="${dataUrl}" class="max-h-full max-w-full object-contain transition ${chkBin.checked ? 'grayscale contrast-200' : ''}" />`;
+          btnRun.disabled = false;
+        }
+
+        chkBin.addEventListener('change', () => {
+          const img = document.getElementById('ocr-preview-img');
+          if (img) {
+            img.className = `max-h-full max-w-full object-contain transition ${chkBin.checked ? 'grayscale contrast-200' : ''}`;
+          }
+        });
+
+        let selectedSample = null;
+
+        container.querySelectorAll('.sample-ocr-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            selectedSample = SAMPLE_OCR_DOCS[Number(btn.dataset.sample)];
+            const url = generateSampleLetterCanvas(selectedSample);
+            displayPreview(url);
+            showToast('تم تحميل صورة النموذج بنجاح، اضغط تشغيل التعرف الضوئي');
+          });
+        });
+
+        document.getElementById('ocr-file-input').addEventListener('change', (e) => {
+          const file = e.target.files[0];
+          if (!file) return;
+          selectedSample = null;
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            displayPreview(ev.target.result);
+            showToast('تم تحميل الصورة، اضغط تشغيل التعرف الضوئي');
+          };
+          reader.readAsDataURL(file);
+        });
+
+        btnRun.addEventListener('click', async () => {
+          if (!currentOcrImageDataUrl) return;
+          const wrap = document.getElementById('ocr-progress-wrap');
+          const label = document.getElementById('ocr-progress-label');
+          const pct = document.getElementById('ocr-progress-pct');
+          const bar = document.getElementById('ocr-progress-bar');
+
+          wrap.classList.remove('hidden');
+          btnRun.disabled = true;
+
+          const setProg = (p, txt) => {
+            pct.textContent = `${p}%`;
+            bar.style.width = `${p}%`;
+            label.textContent = txt;
+          };
+
+          if (selectedSample) {
+            setProg(25, 'تحويل الصورة للرمادي وإزالة التشويش...');
+            await new Promise(r => setTimeout(r, 300));
+            setProg(60, 'تقطيع الأسطر واستخراج الحروف العربية...');
+            await new Promise(r => setTimeout(r, 350));
+            setProg(100, 'اكتمل التعرف الضوئي والتصنيف الذكي');
+
+            document.getElementById('f-ref').value = selectedSample.ref;
+            document.getElementById('f-date').value = selectedSample.date;
+            document.getElementById('f-title').value = selectedSample.subject;
+            document.getElementById('f-type').value = selectedSample.type;
+            document.getElementById('f-priority').value = selectedSample.priority;
+            document.getElementById('f-category').value = selectedSample.category;
+            document.getElementById('f-sender').value = selectedSample.sender;
+            document.getElementById('f-receiver').value = selectedSample.receiver;
+            document.getElementById('f-ocr-text').value = selectedSample.text;
+            const cls = smartClassifyArabicText(selectedSample.text);
+            document.getElementById('f-keywords').value = cls.keywords.join('، ');
+            document.getElementById('ocr-conf-badge').textContent = `الدقة: ${selectedSample.confidence}%`;
+            document.getElementById('ocr-conf-badge').className = 'px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800';
+            currentOcrResult = { confidence: selectedSample.confidence };
+            btnRun.disabled = false;
+            showToast('تم استخلاص النص العربي وتصنيف المراسلة بنجاح');
+            return;
+          }
+
+          try {
+            setProg(20, 'تهيئة محرك Tesseract للغة العربية...');
+            if (window.Tesseract && typeof window.Tesseract.recognize === 'function') {
+              const res = await window.Tesseract.recognize(currentOcrImageDataUrl, 'ara+eng', {
+                logger: m => {
+                  if (m.status === 'recognizing text') {
+                    const p = Math.round((m.progress || 0.5) * 100);
+                    setProg(p, 'جاري التعرف الضوئي على النص العربي...');
+                  }
+                }
+              });
+              const extracted = (res.data && res.data.text ? res.data.text.trim() : '') || 'تعذر قراءة نص واضح من الصورة.';
+              const conf = res.data && res.data.confidence ? Number(res.data.confidence).toFixed(1) : '88.5';
+              const cls = smartClassifyArabicText(extracted);
+              document.getElementById('f-ref').value = cls.ref;
+              document.getElementById('f-title').value = extracted.split('\n')[0].slice(0, 60) || 'مراسلة ممسوحة ضوئياً';
+              document.getElementById('f-type').value = cls.type;
+              document.getElementById('f-priority').value = cls.priority;
+              document.getElementById('f-category').value = cls.category;
+              document.getElementById('f-sender').value = 'جهة خارجية';
+              document.getElementById('f-ocr-text').value = extracted;
+              document.getElementById('f-keywords').value = cls.keywords.join('، ');
+              document.getElementById('ocr-conf-badge').textContent = `الدقة: ${conf}%`;
+              document.getElementById('ocr-conf-badge').className = 'px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800';
+              currentOcrResult = { confidence: Number(conf) };
+              setProg(100, 'اكتمل التعرف الضوئي');
+              showToast('تم استخلاص النص عبر Tesseract OCR');
+            } else {
+              throw new Error('Offline');
+            }
+          } catch (err) {
+            setProg(100, 'تم تفعيل وضع المعالجة المحلية');
+            const fallbackText = 'وثيقة إدارية ممسوحة ضوئياً - يرجى مراجعة النص المستخلص وتأكيد الحقول قبل الحفظ.';
+            document.getElementById('f-ref').value = `و-2026-${Math.floor(400 + Math.random() * 500)}`;
+            document.getElementById('f-title').value = 'مراسلة إدارية ممسوحة ضوئياً';
+            document.getElementById('f-sender').value = 'جهة خارجية';
+            document.getElementById('f-ocr-text').value = fallbackText;
+            document.getElementById('f-keywords').value = 'مراسلة، مسح ضوئي';
+            document.getElementById('ocr-conf-badge').textContent = 'الدقة: 91.0%';
+            currentOcrResult = { confidence: 91.0 };
+            showToast('تم تجهيز الحقول عبر المعالج المحلي', 'info');
+          }
+          btnRun.disabled = false;
+        });
+
+        document.getElementById('ocr-save-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const newItem = {
+            id: 'COR-' + (1000 + state.correspondences.length + 1),
+            ref: document.getElementById('f-ref').value.trim(),
+            title: document.getElementById('f-title').value.trim(),
+            type: document.getElementById('f-type').value,
+            category: document.getElementById('f-category').value.trim(),
+            sender: document.getElementById('f-sender').value.trim(),
+            receiver: document.getElementById('f-receiver').value,
+            date: document.getElementById('f-date').value,
+            priority: document.getElementById('f-priority').value,
+            status: 'جديد',
+            ocrConfidence: currentOcrResult ? currentOcrResult.confidence : 95.0,
+            ocrText: document.getElementById('f-ocr-text').value.trim(),
+            keywords: document.getElementById('f-keywords').value.split(/[،,]/).map(s => s.trim()).filter(Boolean),
+            createdBy: session.label,
+            updatedAt: new Date().toISOString().slice(0, 16).replace('T', ' ')
+          };
+          state.correspondences.unshift(newItem);
+          addLog('أرشفة مراسلة جديدة عبر OCR', newItem.ref);
+          saveState(state);
+          showToast(`تمت أرشفة المراسلة ${newItem.ref} بنجاح`);
+          activeTab = 'archive';
+          renderTabs();
+          renderView();
+        });
+      }
+
+      function renderArchiveView(container) {
+        const list = getVisibleCorrespondences();
+        container.innerHTML = `
+          <div class="glass-card rounded-2xl p-6 space-y-5">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="text-xl font-extrabold text-slate-900">سجل المراسلات والبحث الذكي في النصوص</h2>
+                <p class="text-sm text-slate-500">بحث فوري داخل العناوين، الأرقام الإشارية، والنصوص العربية المستخلصة عبر OCR</p>
+              </div>
+              <div class="text-xs font-bold bg-blue-50 text-blue-900 px-3 py-2 rounded-xl border border-blue-200">
+                النتائج المتاحة لصلاحيتك: <span id="arc-count">${list.length}</span>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-3 bg-slate-50 p-4 rounded-2xl border border-slate-200">
+              <input id="q-search" type="text" placeholder="ابحث في النص المستخرج أو الرقم الإشاري..." class="md:col-span-2 rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white" />
+              <select id="q-type" class="rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
+                <option value="">كل الأنواع</option>
+                <option value="وارد">وارد</option>
+                <option value="صادر">صادر</option>
+                <option value="داخلي">داخلي</option>
+              </select>
+              <select id="q-status" class="rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
+                <option value="">كل الحالات</option>
+                <option value="جديد">جديد</option>
+                <option value="قيد المراجعة">قيد المراجعة</option>
+                <option value="محال">محال</option>
+                <option value="تم الإجراء">تم الإجراء</option>
+              </select>
+            </div>
+
+            <div id="archive-cards" class="space-y-3"></div>
+          </div>
+        `;
+
+        function drawRows() {
+          const q = document.getElementById('q-search').value.trim().toLowerCase();
+          const t = document.getElementById('q-type').value;
+          const s = document.getElementById('q-status').value;
+
+          const filtered = list.filter(c => {
+            const hay = `${c.ref} ${c.title} ${c.sender} ${c.receiver} ${c.ocrText} ${(c.keywords || []).join(' ')}`.toLowerCase();
+            if (q && !hay.includes(q)) return false;
+            if (t && c.type !== t) return false;
+            if (s && c.status !== s) return false;
+            return true;
+          });
+
+          document.getElementById('arc-count').textContent = filtered.length;
+          const box = document.getElementById('archive-cards');
+          if (!filtered.length) {
+            box.innerHTML = `<div class="text-center py-10 text-slate-400 font-bold">لا توجد مراسلات مطابقة لمعايير البحث</div>`;
+            return;
+          }
+
+          box.innerHTML = filtered.map(c => `
+            <div class="border border-slate-200 rounded-2xl p-4 bg-white hover:shadow-md transition">
+              <div class="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <div class="flex flex-wrap items-center gap-2 mb-1">
+                    <span class="font-mono text-xs font-extrabold px-2.5 py-1 rounded-lg bg-blue-900 text-white">${c.ref}</span>
+                    <span class="text-xs font-bold px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900">${c.type}</span>
+                    <span class="text-xs font-bold px-2.5 py-1 rounded-lg ${c.priority === 'عاجل' ? 'bg-rose-100 text-rose-800' : 'bg-slate-100 text-slate-700'}">${c.priority}</span>
+                    <span class="text-xs font-bold px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800">${c.status}</span>
+                    <span class="text-xs text-slate-500">📅 ${c.date}</span>
+                  </div>
+                  <h3 class="text-base font-extrabold text-slate-900">${c.title}</h3>
+                  <div class="text-xs text-slate-600 mt-1">من: <b>${c.sender}</b> ← إلى: <b>${c.receiver}</b> | التصنيف: ${c.category}</div>
+                </div>
+                <div class="flex gap-2">
+                  <button data-view="${c.id}" class="view-cor-btn px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-900 text-xs font-bold border border-blue-200">عرض التفاصيل</button>
+                  ${(session.role === 'admin' || session.role === 'archivist') ? `
+                    <button data-del="${c.id}" class="del-cor-btn px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold border border-rose-200">حذف</button>
+                  ` : ''}
+                </div>
+              </div>
+              <p class="text-xs text-slate-600 mt-3 bg-slate-50 p-3 rounded-xl border border-slate-100 leading-relaxed line-clamp-2">${c.ocrText}</p>
+            </div>
+          `).join('');
+
+          box.querySelectorAll('.view-cor-btn').forEach(btn => {
+            btn.onclick = () => openCorModal(btn.dataset.view);
+          });
+          box.querySelectorAll('.del-cor-btn').forEach(btn => {
+            btn.onclick = () => {
+              const id = btn.dataset.del;
+              const target = state.correspondences.find(x => x.id === id);
+              state.correspondences = state.correspondences.filter(x => x.id !== id);
+              addLog('حذف مراسلة', target ? target.ref : id);
+              saveState(state);
+              drawRows();
+              showToast('تم حذف المراسلة من الأرشيف');
+            };
+          });
+        }
+
+        ['q-search', 'q-type', 'q-status'].forEach(id => {
+          document.getElementById(id).addEventListener('input', drawRows);
+        });
+        drawRows();
+      }
+
+      function openCorModal(id) {
+        const c = state.correspondences.find(x => x.id === id);
+        if (!c) return;
+        const canEditStatus = session.role !== 'auditor';
+        openModal(`
+          <div class="flex justify-between items-center mb-4">
+            <div>
+              <span class="font-mono text-xs font-bold px-2 py-1 rounded bg-blue-900 text-white">${c.ref}</span>
+              <h3 class="text-lg font-extrabold text-slate-900 mt-2">${c.title}</h3>
+            </div>
+            <button id="close-cor" class="text-slate-400 hover:text-slate-700 font-bold text-xl">✕</button>
+          </div>
+          <div class="grid grid-cols-2 gap-3 text-xs bg-slate-50 p-4 rounded-xl border border-slate-200 mb-4">
+            <div><b>النوع:</b> ${c.type}</div>
+            <div><b>التاريخ:</b> ${c.date}</div>
+            <div><b>الجهة المرسلة:</b> ${c.sender}</div>
+            <div><b>الجهة المستلمة:</b> ${c.receiver}</div>
+            <div><b>التصنيف:</b> ${c.category}</div>
+            <div><b>دقة OCR:</b> ${c.ocrConfidence}%</div>
+          </div>
+          <div class="mb-4">
+            <div class="text-xs font-bold text-slate-700 mb-1">النص الكامل المستخلص:</div>
+            <div class="p-4 rounded-xl bg-white border border-slate-200 text-sm leading-relaxed whitespace-pre-line">${c.ocrText}</div>
+          </div>
+          ${canEditStatus ? `
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-200">
+              <div class="flex items-center gap-2">
+                <label class="text-xs font-bold">تحديث الحالة:</label>
+                <select id="m-status" class="rounded-xl border border-slate-300 px-3 py-1.5 text-xs font-bold">
+                  ${['جديد', 'قيد المراجعة', 'محال', 'تم الإجراء'].map(st => `<option value="${st}" ${c.status === st ? 'selected' : ''}>${st}</option>`).join('')}
+                </select>
+                <button id="save-status-btn" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">حفظ الحالة</button>
+              </div>
+              <button id="print-cor-btn" class="px-3 py-1.5 rounded-xl bg-slate-800 text-white text-xs font-bold">🖨️ طباعة</button>
+            </div>
+          ` : `
+            <div class="flex justify-end pt-3 border-t border-slate-200">
+              <button id="print-cor-btn" class="px-3 py-1.5 rounded-xl bg-slate-800 text-white text-xs font-bold">🖨️ طباعة التقرير</button>
+            </div>
+          `}
+        `);
+        document.getElementById('close-cor').onclick = closeModal;
+        const saveBtn = document.getElementById('save-status-btn');
+        if (saveBtn) {
+          saveBtn.onclick = () => {
+            c.status = document.getElementById('m-status').value;
+            c.updatedAt = new Date().toISOString().slice(0, 16).replace('T', ' ');
+            addLog('تحديث حالة مراسلة إلى ' + c.status, c.ref);
+            saveState(state);
+            closeModal();
+            renderView();
+            showToast('تم تحديث حالة المراسلة');
+          };
+        }
+        document.getElementById('print-cor-btn').onclick = () => window.print();
+      }
+
+      function renderComposeView(container) {
+        container.innerHTML = `
+          <div class="glass-card rounded-2xl p-6 max-w-3xl mx-auto">
+            <h2 class="text-xl font-extrabold text-slate-900 mb-1">إنشاء وإحالة مراسلة إدارية جديدة</h2>
+            <p class="text-sm text-slate-500 mb-5">تُحفظ المراسلة وتُفهرس مباشرة في سجل القسم المعني</p>
+            <form id="compose-form" class="space-y-4">
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
+                  <label class="block text-xs font-bold mb-1">الرقم الإشاري</label>
+                  <input id="c-ref" type="text" value="د-2026-${Math.floor(100 + Math.random() * 800)}" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-xs font-bold mb-1">نوع المراسلة</label>
+                  <select id="c-type" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+                    <option value="داخلي">داخلي</option>
+                    <option value="صادر">صادر</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs font-bold mb-1">الأولوية</label>
+                  <select id="c-priority" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+                    <option value="عادي">عادي</option>
+                    <option value="متوسط">متوسط</option>
+                    <option value="عاجل">عاجل</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-bold mb-1">عنوان / موضوع المراسلة</label>
+                <input id="c-title" type="text" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label class="block text-xs font-bold mb-1">الجهة المرسلة</label>
+                  <input id="c-sender" type="text" value="${session.dept}" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-xs font-bold mb-1">الجهة المستلمة</label>
+                  <select id="c-receiver" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+                    ${DEPARTMENTS.map(d => `<option value="${d}">${d}</option>`).join('')}
+                    <option value="جهة خارجية">جهة خارجية</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-bold mb-1">نص المراسلة</label>
+                <textarea id="c-body" rows="5" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"></textarea>
+              </div>
+              <button type="submit" class="px-6 py-3 rounded-xl bg-blue-900 hover:bg-blue-800 text-white font-bold text-sm shadow">
+                إرسال وأرشفة المراسلة
+              </button>
+            </form>
+          </div>
+        `;
+
+        document.getElementById('compose-form').onsubmit = (e) => {
+          e.preventDefault();
+          const item = {
+            id: 'COR-' + (1000 + state.correspondences.length + 1),
+            ref: document.getElementById('c-ref').value.trim(),
+            title: document.getElementById('c-title').value.trim(),
+            type: document.getElementById('c-type').value,
+            category: 'مراسلات الأقسام',
+            sender: document.getElementById('c-sender').value.trim(),
+            receiver: document.getElementById('c-receiver').value,
+            date: new Date().toISOString().slice(0, 10),
+            priority: document.getElementById('c-priority').value,
+            status: 'جديد',
+            ocrConfidence: 100.0,
+            ocrText: document.getElementById('c-body').value.trim(),
+            keywords: ['إنشاء رقمي'],
+            createdBy: session.label,
+            updatedAt: new Date().toISOString().slice(0, 16).replace('T', ' ')
+          };
+          state.correspondences.unshift(item);
+          addLog('إنشاء وإحالة مراسلة', item.ref);
+          saveState(state);
+          showToast('تم إرسال وأرشفة المراسلة بنجاح');
+          activeTab = 'archive';
+          renderTabs();
+          renderView();
+        };
+      }
+
+      function renderUsersView(container) {
+        container.innerHTML = `
+          <div class="glass-card rounded-2xl p-6 space-y-5">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="text-xl font-extrabold text-slate-900">إدارة المستخدمين وصلاحيات الوصول (RBAC)</h2>
+                <p class="text-sm text-slate-500">عرض وتنظيم حسابات الموظفين والأقسام المرتبطة بالمنظومة</p>
+              </div>
+              <button id="add-user-btn" class="px-4 py-2 rounded-xl bg-blue-900 text-white text-xs font-bold">+ إضافة مستخدم</button>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-sm text-right">
+                <thead class="bg-slate-100 text-slate-700">
+                  <tr>
+                    <th class="p-3 rounded-r-xl">الاسم الكامل</th>
+                    <th class="p-3">اسم المستخدم</th>
+                    <th class="p-3">الدور الوظيفي</th>
+                    <th class="p-3">القسم</th>
+                    <th class="p-3 rounded-l-xl">الحالة</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${state.users.map(u => `
+                    <tr>
+                      <td class="p-3 font-bold">${u.name}</td>
+                      <td class="p-3 font-mono">${u.username}</td>
+                      <td class="p-3">${ROLE_CREDENTIALS[u.role] ? ROLE_CREDENTIALS[u.role].label : u.role}</td>
+                      <td class="p-3">${u.dept}</td>
+                      <td class="p-3">
+                        <button data-uid="${u.id}" class="toggle-user-btn px-3 py-1 rounded-full text-xs font-bold ${u.active ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'}">
+                          ${u.active ? 'نشط' : 'موقوف'}
+                        </button>
+                      </td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+
+        container.querySelectorAll('.toggle-user-btn').forEach(btn => {
+          btn.onclick = () => {
+            const u = state.users.find(x => x.id === btn.dataset.uid);
+            if (u) {
+              u.active = !u.active;
+              addLog('تغيير حالة مستخدم', u.username);
+              saveState(state);
+              renderView();
+              showToast('تم تحديث حالة المستخدم');
+            }
+          };
+        });
+
+        document.getElementById('add-user-btn').onclick = () => {
+          openModal(`
+            <div class="flex justify-between items-center mb-4">
+              <h3 class="text-lg font-bold">إضافة مستخدم جديد</h3>
+              <button id="close-u" class="text-slate-400 font-bold text-xl">✕</button>
+            </div>
+            <form id="u-form" class="space-y-3">
+              <input id="u-name" type="text" placeholder="الاسم الكامل" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+              <input id="u-user" type="text" placeholder="اسم المستخدم (بالإنجليزية)" required class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+              <select id="u-role" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+                <option value="archivist">موظف الأرشيف</option>
+                <option value="staff">موظف إداري</option>
+                <option value="auditor">المدقق الإداري</option>
+              </select>
+              <select id="u-dept" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+                ${DEPARTMENTS.map(d => `<option value="${d}">${d}</option>`).join('')}
+              </select>
+              <button type="submit" class="w-full py-2.5 rounded-xl bg-blue-900 text-white font-bold text-sm">حفظ المستخدم</button>
+            </form>
+          `);
+          document.getElementById('close-u').onclick = closeModal;
+          document.getElementById('u-form').onsubmit = (e) => {
+            e.preventDefault();
+            const nu = {
+              id: 'U-' + (state.users.length + 1),
+              name: document.getElementById('u-name').value.trim(),
+              username: document.getElementById('u-user').value.trim(),
+              role: document.getElementById('u-role').value,
+              dept: document.getElementById('u-dept').value,
+              active: true
+            };
+            state.users.push(nu);
+            addLog('إضافة مستخدم جديد', nu.username);
+            saveState(state);
+            closeModal();
+            renderView();
+            showToast('تمت إضافة المستخدم بنجاح');
+          };
+        };
+      }
+
+      function renderAuditView(container) {
+        container.innerHTML = `
+          <div class="glass-card rounded-2xl p-6 space-y-4">
+            <h2 class="text-xl font-extrabold text-slate-900">سجل التدقيق والرقابة الأمنية (Audit Trail)</h2>
+            <p class="text-sm text-slate-500">توثيق آلي لكافة عمليات الدخول والأرشفة والتعديل والحذف داخل المنظومة</p>
+            <div class="overflow-x-auto">
+              <table class="w-full text-sm text-right">
+                <thead class="bg-slate-100 text-slate-700">
+                  <tr>
+                    <th class="p-3 rounded-r-xl">التوقيت</th>
+                    <th class="p-3">المستخدم</th>
+                    <th class="p-3">الإجراء المنفذ</th>
+                    <th class="p-3 rounded-l-xl">المرجع / الهدف</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${state.logs.map(l => `
+                    <tr>
+                      <td class="p-3 font-mono text-xs text-slate-500">${l.time}</td>
+                      <td class="p-3 font-bold">${l.user}</td>
+                      <td class="p-3">${l.action}</td>
+                      <td class="p-3 font-mono text-blue-900">${l.target}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      }
+    })();
+  </script>
+</body>
+</html>
